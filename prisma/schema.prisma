@@ -1,0 +1,175 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+
+model User {
+  id        String    @id @default(uuid())
+  name      String?
+  email     String  @unique
+  password  String
+  role      Role @default(STAFF)
+  status    UserStatus @default(ACTIVE)
+  createdAt DateTime @default(now())
+}
+
+enum Role {
+  ADMIN
+  STAFF
+}
+
+enum UserStatus {
+  ACTIVE
+  BLOCKED
+}
+
+model Client {
+  id           String    @id @default(uuid())
+  type         ClientType
+  name         String
+  phone    String?
+  email        String? @unique
+  password     String?
+  address      String?
+  creditLimit  Float   @default(0)
+  createdAt    DateTime @default(now())
+  orders       Order[]
+  credits      Credit[]
+}
+
+enum ClientType {
+  INDIVIDUAL
+  COMPANY
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String
+  description String?
+  icon      String?
+  createdAt DateTime @default(now())
+  subCategories SubCategory[]
+  products  Product[]
+}
+
+
+model SubCategory {
+  id          String    @id @default(uuid())
+  name        String
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  createdAt   DateTime @default(now())
+  products  Product[]
+}
+
+
+model Product {
+  id           String    @id @default(uuid())
+  name         String
+  description  String?
+  price        Float
+  companyPrice Float?
+  isPromotional  Boolean  @default(false)
+  promotionalPrice Float?
+  deliveryPrice Float?
+  stock        Int
+  sku          String   @unique
+  isActive     Boolean  @default(true)
+  subCategoryId String
+  size       String?
+  color      String?
+  categoryId String
+  category   Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  subCategory  SubCategory @relation(fields: [subCategoryId], references: [id])
+  images       ProductImage[]
+  orderItems   OrderItem[]
+  createdAt    DateTime @default(now())
+}
+
+model ProductImage {
+  id        String     @id @default(uuid())
+  url       String
+  publicId  String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+}
+
+model Order {
+  id         String    @id @default(uuid())
+  clientId   String
+  client     Client  @relation(fields: [clientId], references: [id])
+  status     OrderStatus @default(PENDING)
+  total      Float
+  isCredit   Boolean @default(false)
+  createdAt  DateTime @default(now())
+  items      OrderItem[]
+  payments   Payment[]
+  credit     Credit[]
+}
+
+enum OrderStatus {
+  PENDING
+  PAID
+  CANCELLED
+  DELIVERED
+}
+
+model OrderItem {
+  id       String    @id @default(uuid())
+  orderId   String
+  productId String
+  quantity  Int
+  price     Float
+  color String?
+  size String?
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId], references: [id])
+}
+
+model Payment {
+  id        String    @id @default(uuid())
+  orderId   String
+  txnId     String?  @unique
+  amount    Float
+  method    String
+  reference String?
+  type      PaymentType @default(CASH)
+  createdAt DateTime @default(now())
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+enum PaymentType {
+  CASH
+  SYSTEM
+}
+
+model Credit {
+  id        String    @id @default(uuid())
+  clientId  String
+  amount    Float
+  client    Client  @relation(fields: [clientId], references: [id])
+  orderId   String
+  orders Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  status    CreditStatus @default(ACTIVE)
+  limitedDate DateTime
+  createdAt DateTime @default(now())
+}
+
+enum CreditStatus {
+  ACTIVE
+  PAID
+  EXPIRED
+  CANCELED
+}
