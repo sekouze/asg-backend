@@ -246,88 +246,146 @@ export async function deletePayment(prisma, paymentId) {
 
 
 
-const DJOMY_API_URL = process.env.DJOMY_API_URL;
-const DJOMY_API_KEY = process.env.DJOMY_API_KEY;
+
+
+
+// ─── Helper : générer le token Djomy ────────────────────────────────────────
 
 async function getDjomyToken() {
-  const res = await fetch(`${DJOMY_API_URL}/auth`, {
-    method: "POST",
-    headers: { "X-API-KEY": DJOMY_API_KEY }
+  const response = await fetch(`${process.env.DJOMY_API_URL}/v1/auth`, {
+    method:  "POST",
+    headers: { "X-API-KEY": process.env.DJOMY_API_KEY }
   });
 
-  const json = await res.json();
-
-  if (!json.success) {
-    const error = new Error("Djomy authentication failed");
+  if (!response.ok) {
+    const error = new Error("Failed to authenticate with Djomy");
     error.statusCode = 502;
     throw error;
   }
 
-  return json.data.accessToken;
+  const data = await response.json();
+
+  // Le token est dans data.access_token (à adapter selon la vraie réponse de l'API)
+  if (!data.data.accessToken) {
+    const error = new Error("Djomy token not found in response");
+    error.statusCode = 502;
+    throw error;
+  }
+
+
+  return data.data.accessToken;
 }
 
+// ─── Générer le lien de paiement Djomy ──────────────────────────────────────
 
-export async function getPaymentLink(prisma, data) {
-  
+export async function generatePaymentLink(prisma, orderId) {
 
-  
+  // 1. Récupérer la commande avec le client
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: {
+      client:   true,
+      payments: true,
+      items: {
+        include: { product: true }
+      }
+    }
+  });
 
-  // 1. Obtenir le token Djomy
-  const accessToken = await getDjomyToken();
+  if (!order) {
+    const error = new Error("Order not found");
+    error.statusCode = 404;
+    throw error;
+  }
+
+  if (order.status === "CANCELLED") {
+    const error = new Error("Cannot generate a payment link for a cancelled order");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  if (order.status === "PAID") {
+    const error = new Error("This order is already fully paid");
+    error.statusCode = 400;
+    throw error;
+  }
 
   // 2. Calculer le montant restant à payer
-  const totalPaid = payment.order.payments.reduce((sum, p) => sum + p.amount, 0);
-  const remaining = parseFloat((payment.order.total - totalPaid).toFixed(2));
+  const alreadyPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
+  const remaining   = parseFloat((order.total - alreadyPaid).toFixed(2));
 
-  // Expiration : 10 minutes à partir de maintenant
-  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+  if (remaining <= 0) {
+    const error = new Error("No remaining balance for this order");
+    error.statusCode = 400;
+    throw error;
+  }
 
-  // 4. Générer le lien de paiement
-  const res = await fetch(`${DJOMY_API_URL}/links`, {
+  // 3. Obtenir le token Djomy
+  const token = await getDjomyToken();
+
+
+  // 4. Définir la date d'expiration du lien (24h par défaut)
+  const expiresAt = new Date();
+  expiresAt.setHours(expiresAt.getHours() + 24);
+
+  // 5. Générer le lien de paiement
+  const response = await fetch(`${process.env.DJOMY_API_URL}/v1/links`, {
     method: "POST",
     headers: {
-      "X-API-KEY":     DJOMY_API_KEY,
-      "Authorization": `Bearer ${accessToken}`,
-      "Content-Type":  "application/json"
+      "X-API-KEY":    process.env.DJOMY_API_KEY,
+      "Authorization": `Bearer ${token}`,
+      "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      amountToPay:       data.amount    ?? remaining,
-      linkName:          data.linkName  ?? `Payment - Order #${payment.orderId}`,
-      phoneNumber:       data.phoneNumber,
-      description:       data.description ?? `Paiement commande #${payment.orderId}`,
-      countryCode:       data.countryCode  ?? "GN",
+      amountToPay:       remaining,
+      linkName:          `Commande #${order.id.slice(0, 8).toUpperCase()}`,
+      phoneNumber:       order.client.phone ?? "",
+      description:       `Paiement commande #${order.id.slice(0, 8).toUpperCase()} — ${order.client.name}`,
+      countryCode:       "GN",
       usageType:         "UNIQUE",
-      expiresAt:         expiresAt,
-      merchantReference: payment.txnId ?? `CMD-${payment.orderId}`,
+      expiresAt:         expiresAt.toISOString(),
+      merchantReference: `CMD-${order.id.slice(0, 8).toUpperCase()}`,
       usageLimit:        1,
-      returnUrl:         data.returnUrl,
-      cancelUrl:         data.cancelUrl,
+      returnUrl:         process.env.DJOMY_RETURN_URL,
+      cancelUrl:         process.env.DJOMY_CANCEL_URL,
       metaDatas: [
         {
-          customerName: payment.order.client.name,
-          orderId:      payment.orderId,
-          paymentId:    payment.id
+          customerName:  order.client.name
         }
       ]
     })
   });
 
-  const json = await res.json();
-
-  if (!json.success) {
-    const error = new Error(`Djomy error: ${json.message}`);
+  if (!response.ok) {
+    const err = await response.text();
+    const error = new Error(`Djomy link generation failed: ${err}`);
     error.statusCode = 502;
     throw error;
   }
 
+  const result = await response.json();
+
+  // 6. Enregistrer le paiement SYSTEM en attente dans la base
+  await prisma.payment.create({
+    data: {
+      orderId:   order.id,
+      amount:    remaining,
+      method:    "DJOMY",
+      reference: result.linkUrl ?? result.link ?? null,
+      type:      "SYSTEM"
+    }
+  });
+
   return {
-    paymentId:      payment.id,
-    orderId:        payment.orderId,
-    amountToPay:    json.data.amountToPay,
-    remaining,
-    paymentPageUrl: json.data.paymentPageUrl,
-    reference:      json.data.reference,
-    expiresAt:      json.data.expiresAt,
-    status:         json.data.status
+    orderId:     order.id,
+    amountToPay: remaining,
+    expiresAt:   result.data.expiresAt,
+    linkUrl:     result.data.paymentPageUrl,
+    reference:   result.reference,
+    client: {
+      name:  order.client.name,
+      phone: order.client.phone,
+      email: order.client.email
+    }
   };
 }

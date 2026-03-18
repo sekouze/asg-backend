@@ -1,7 +1,7 @@
 // controllers/payment.controller.js
 
 import {
-  createPayment, getPayments, getPayment, deletePayment, getPaymentLink
+  createPayment, getPayments, getPayment, deletePayment, generatePaymentLink
 } from "../services/payment.service.js";
 
 export async function createPaymentController(req, reply) {
@@ -26,9 +26,9 @@ export async function deletePaymentController(req, reply) {
 
 
 export async function getPaymentLinkController(req, reply) {
-  const result = await getPaymentLink(
+  const result = await generatePaymentLink(
     req.server.prisma,
-    req.body
+    req.body.orderId
   );
   reply.send(result);
 }

@@ -28,7 +28,7 @@ export async function loginClientController(req, reply) {
     address: client.address,
     orders: client.orders,
    }, "1h");
-  reply.send({ token });
+  reply.send({ clientId:client.id,token });
 }
 
 
@@ -36,6 +36,19 @@ export async function loginClientController(req, reply) {
 
 export async function createClientController(req, reply) {
   const client = await createClient(req.server.prisma, req.body);
+  reply.code(201).send(client);
+}
+
+
+export async function updateClientInfosController(req,reply){
+  // console.log(...req.body);
+  const client = await req.server.prisma.client.update({
+    where:{id:req.user.id},
+    data:{
+      ...req.body
+    }
+  });
+
   reply.code(201).send(client);
 }
 

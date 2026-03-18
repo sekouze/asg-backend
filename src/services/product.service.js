@@ -55,6 +55,9 @@ export async function getProduct(prisma, id) {
 
 export async function getProducts(prisma) {
   return prisma.product.findMany({
+    where:{
+      isActive:true
+    },
     include: {
       images: true,
       category: true,

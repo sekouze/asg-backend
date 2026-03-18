@@ -12,7 +12,11 @@ export async function getCategory(prisma, id) {
     where: { id },
     include: {
       subCategories: true,
-      products: true
+      products: {
+        include: {
+          images: true
+        }
+      }
     }
   });
 }
@@ -22,7 +26,14 @@ export async function getCategories(prisma) {
   return prisma.category.findMany({
     include: {
       subCategories: true,
-      products: true
+      products: {
+        where: {
+          isActive: true
+        },
+        include: {
+          images: true,
+        }
+      }
     }
   });
 }

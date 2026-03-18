@@ -55,7 +55,7 @@ export default async function buildApp() {
   app.register(jwtPlugin)
   app.register(multipart, {
   limits: {
-    fileSize: 50 * 1024 * 1024,
+    fileSize: 500 * 1024 * 1024,
     files: 5
   }
 });
