@@ -3,6 +3,7 @@ import jwtPlugin from './plugins/jwt.js'
 import prismaPlugin from './plugins/prisma.js'
 import cloudinaryPlugin from './plugins/cloudinary.js'
 import cors from '@fastify/cors'
+import cronPlugin from "./plugins/cron.js";
 
 
 //routes
@@ -60,6 +61,7 @@ export default async function buildApp() {
   }
 });
   app.register(cloudinaryPlugin);
+  app.register(cronPlugin);
 
 
 

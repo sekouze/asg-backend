@@ -114,6 +114,7 @@ model Order {
   total      Float
   isCredit   Boolean @default(false)
   createdAt  DateTime @default(now())
+  
   items      OrderItem[]
   payments   Payment[]
   credit     Credit[]
@@ -145,6 +146,7 @@ model Payment {
   amount    Float
   method    String
   reference String?
+  status    String?
   type      PaymentType @default(CASH)
   createdAt DateTime @default(now())
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)

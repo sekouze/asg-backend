@@ -309,8 +309,8 @@ export async function cancelOrder(prisma, orderId) {
       throw error;
     }
 
-    if (order.status === "DELIVERED") {
-      const error = new Error("Cannot cancel a delivered order");
+    if (order.status === "DELIVERED" || order.status === "PAID") {
+      const error = new Error("Cannot cancel a delivered or paid order");
       error.statusCode = 400;
       throw error;
     }

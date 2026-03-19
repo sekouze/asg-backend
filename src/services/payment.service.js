@@ -280,6 +280,7 @@ async function getDjomyToken() {
 
 export async function generatePaymentLink(prisma, orderId) {
 
+  // console.log(orderId)
   // 1. Récupérer la commande avec le client
   const order = await prisma.order.findUnique({
     where: { id: orderId },
@@ -291,6 +292,8 @@ export async function generatePaymentLink(prisma, orderId) {
       }
     }
   });
+
+  // console.log(order);
 
   if (!order) {
     const error = new Error("Order not found");
@@ -328,7 +331,18 @@ export async function generatePaymentLink(prisma, orderId) {
   const expiresAt = new Date();
   expiresAt.setHours(expiresAt.getHours() + 24);
 
-  // 5. Générer le lien de paiement
+  // 5. Enregistrer le paiement SYSTEM en attente dans la base
+  const payment=await prisma.payment.create({
+    data: {
+      orderId:   order.id,
+      amount:    remaining,
+      method:    "DJOMY",
+      status: "INITIATED",
+      type:      "SYSTEM"
+    }
+  });
+
+  // 6. Générer le lien de paiement
   const response = await fetch(`${process.env.DJOMY_API_URL}/v1/links`, {
     method: "POST",
     headers: {
@@ -344,7 +358,7 @@ export async function generatePaymentLink(prisma, orderId) {
       countryCode:       "GN",
       usageType:         "UNIQUE",
       expiresAt:         expiresAt.toISOString(),
-      merchantReference: `CMD-${order.id.slice(0, 8).toUpperCase()}`,
+      merchantReference: `${payment.id}`,
       usageLimit:        1,
       returnUrl:         process.env.DJOMY_RETURN_URL,
       cancelUrl:         process.env.DJOMY_CANCEL_URL,
@@ -365,19 +379,11 @@ export async function generatePaymentLink(prisma, orderId) {
 
   const result = await response.json();
 
-  // 6. Enregistrer le paiement SYSTEM en attente dans la base
-  await prisma.payment.create({
-    data: {
-      orderId:   order.id,
-      amount:    remaining,
-      method:    "DJOMY",
-      reference: result.linkUrl ?? result.link ?? null,
-      type:      "SYSTEM"
-    }
-  });
+
 
   return {
     orderId:     order.id,
+    paymentId: payment.id,
     amountToPay: remaining,
     expiresAt:   result.data.expiresAt,
     linkUrl:     result.data.paymentPageUrl,
@@ -387,5 +393,64 @@ export async function generatePaymentLink(prisma, orderId) {
       phone: order.client.phone,
       email: order.client.email
     }
+  };
+}
+
+
+
+export async function handleDjomyCallback(prisma, body) {
+  const { eventType, eventId, data, paymentLinkReference } = body;
+
+  const {
+    transactionId,
+    status,
+    paidAmount,
+    receivedAmount,
+    fees,
+    paymentMethod,
+    payerIdentifier,
+    merchantPaymentReference,
+    currency
+  } = data;
+
+  console.log('1-ici')
+  if(status=='PENDING') 
+    return {
+      ignored: true,
+      reason:  `Payment is pending`
+    };
+
+
+
+  if(status=="SUCCESS")
+    await prisma.payment.update({
+    where: {
+      id:merchantPaymentReference
+    },
+    data: {
+      status: "SUCCESS",
+      reference:paymentLinkReference,
+      method:paymentMethod,
+      txnId:transactionId
+    }
+  });
+  else
+    await prisma.payment.update({
+    where: {
+      id:merchantPaymentReference
+    },
+    data: {
+      status: "FAILED",
+      reference:paymentLinkReference,
+      method:paymentMethod,
+      txnId:transactionId
+    }
+  });
+
+ console.log('2-ici')
+  return {
+    status,
+    paymentMethod,
+    msg:'Payment successful updated'
   };
 }
