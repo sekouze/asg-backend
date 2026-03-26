@@ -5,6 +5,8 @@ import {
   updateOrderStatusController, cancelOrderController, deleteOrderController
 } from "../controllers/order.controller.js";
 
+
+
 export default async function (fastify) {
   fastify.post("/",           { preHandler: [fastify.authenticate] }, createOrderController);
   fastify.get("/",            { preHandler: [fastify.authenticate] }, getOrdersController);

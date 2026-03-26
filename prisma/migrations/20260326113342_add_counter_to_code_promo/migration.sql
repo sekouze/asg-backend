@@ -1,0 +1,2 @@
+-- AlterTable
+ALTER TABLE `CodePromo` ADD COLUMN `counter` INTEGER NOT NULL DEFAULT 0;

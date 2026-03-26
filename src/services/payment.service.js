@@ -8,7 +8,7 @@ function getTotalPaid(payments) {
 }
 
 
-export async function createPayment(prisma, data) {
+export async function createPayment(prisma, data,user) {
   // console.log(data)
   return prisma.$transaction(async (tx) => {
 
@@ -79,7 +79,8 @@ export async function createPayment(prisma, data) {
         reference: data.reference ?? null,
         txnId:     data.txnId     ?? null,
         type:      data.type      ?? "CASH",
-        createdAt: data.createdAt ? new Date(data.createdAt) : new Date()
+        createdAt: data.createdAt ? new Date(data.createdAt) : new Date(),
+        userId: (user.role === "ADMIN" || user.role === "STAFF") ? user.id : null
       },
       include: {
         order: {
@@ -143,7 +144,8 @@ export async function getPayments(prisma, filters = {}) {
             include: { product: true }
           }
         }
-      }
+      },
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 
@@ -164,7 +166,8 @@ export async function getPayment(prisma, paymentId) {
           items: {
             include: { product: { include: { images: true } } }
           }
-        }
+        },
+        author:{ select: { id: true, name: true, email: true } }
       }
     }
   });

@@ -16,6 +16,7 @@ import clientRoutes from './routes/client.js'
 import creditRoutes from './routes/credit.js'
 import paymentRoutes from './routes/payment.js'
 import userRoutes from './routes/user.js'
+import codePromoRoutes from './routes/codePromo.js'
 
 
 
@@ -75,6 +76,7 @@ export default async function buildApp() {
   app.register(creditRoutes, { prefix: `${prefix}/credits` })
   app.register(paymentRoutes, { prefix: `${prefix}/payments` })
   app.register(userRoutes, { prefix: `${prefix}/users` })
+  app.register(codePromoRoutes, { prefix: `${prefix}/code-promos` })
 
 
 

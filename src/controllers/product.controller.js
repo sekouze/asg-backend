@@ -15,7 +15,7 @@ export async function createProductController(req, reply) {
     }
   }
 
-  const product = await createProduct(req.server.prisma, req.server, data, filesArray);
+  const product = await createProduct(req.server.prisma, req.server, data, filesArray,req.user);
   reply.code(201).send(product);
 }
 

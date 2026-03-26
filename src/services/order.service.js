@@ -1,8 +1,9 @@
 // services/order.service.js
 
 import { notifyOrderCancelled, notifyOrderCreated, notifyOrderStatusChanged} from '../utils/email.notification.js'
+import {smsOrderCancelled,smsOrderCreated,smsOrderStatusChanged} from '../utils/sms.notification.js'
 
-export async function createOrder(prisma, data) {
+export async function createOrder(prisma, data,user) {
   return prisma.$transaction(async (tx) => {
 
     // 1. Vérifier que le client existe
@@ -55,7 +56,7 @@ export async function createOrder(prisma, data) {
         clientId: data.clientId,
         total,
         isCredit: data.isCredit === "true" || data.isCredit === true,
-        status: "PENDING",
+        status: data.status,
         items: {
           create: items.map(item => {
             const product = products.find(p => p.id === item.productId);
@@ -70,7 +71,8 @@ export async function createOrder(prisma, data) {
               size: item.size || null
             };
           })
-        }
+        },
+        userId: (user.role === "ADMIN" || user.role === "STAFF") ? user.id : null
       },
       include: {
         client: true,
@@ -93,6 +95,7 @@ export async function createOrder(prisma, data) {
     }
 
     notifyOrderCreated(order);
+    smsOrderCreated(order);
 
     return order;
   });
@@ -115,9 +118,10 @@ export async function getOrders(prisma, filters = {}) {
         include: {
           product: {
             include: { images: true }
-          }
+          },
         }
-      }
+      },
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 }
@@ -135,7 +139,8 @@ export async function getOrder(prisma, orderId) {
           }
         }
       },
-      payments: true
+      payments: true,
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 
@@ -182,6 +187,8 @@ export async function updateOrderStatus(prisma, orderId, status) {
   });
   // console.log(`Order ${orderId} status updated to ${status}`);
   notifyOrderStatusChanged(updated, existing.status);
+  smsOrderStatusChanged(updated);
+
   return updated;
 }
 
@@ -329,6 +336,7 @@ export async function cancelOrder(prisma, orderId) {
 
 
     notifyOrderCancelled(order);
+    smsOrderCancelled(order);
 
     return tx.order.update({
       where: { id: orderId },

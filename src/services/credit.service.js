@@ -1,6 +1,7 @@
 // services/credit.service.js
 
 import { notifyCreditCreated } from "../utils/email.notification.js";
+import {smsCreditCreated,smsCreditExpiringSoon} from '../utils/sms.notification.js'
 
 // Helper : marque les crédits expirés automatiquement
 async function expireOverdueCredits(prisma) {
@@ -14,7 +15,7 @@ async function expireOverdueCredits(prisma) {
 }
 
 
-export async function createCredit(prisma, data) {
+export async function createCredit(prisma, data,user) {
   return prisma.$transaction(async (tx) => {
 
     // 1. Vérifier que le client existe
@@ -84,7 +85,8 @@ export async function createCredit(prisma, data) {
         orderId:     data.orderId,
         amount:      newAmount,
         limitedDate,
-        status:      "ACTIVE"
+        status:      "ACTIVE",
+        userId: (user.role === "ADMIN" || user.role === "STAFF") ? user.id : null
       },
       include: {
         client: true,
@@ -93,6 +95,7 @@ export async function createCredit(prisma, data) {
     });
 
     notifyCreditCreated(newCredit);
+    smsCreditCreated(newCredit);
     return newCredit;
   });
 
@@ -128,7 +131,8 @@ export async function getCredits(prisma, filters = {}) {
             include: { product: true }
           }
         }
-      }
+      },
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 
@@ -161,7 +165,8 @@ export async function getCredit(prisma, creditId) {
           },
           payments: true
         }
-      }
+      },
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 

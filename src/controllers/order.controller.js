@@ -6,7 +6,7 @@ import {
 } from "../services/order.service.js";
 
 export async function createOrderController(req, reply) {
-  const order = await createOrder(req.server.prisma, req.body);
+  const order = await createOrder(req.server.prisma, req.body,req.user);
   reply.code(201).send(order);
 }
 

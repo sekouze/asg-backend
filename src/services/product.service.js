@@ -1,4 +1,4 @@
-export async function createProduct(prisma, fastify, data, files) {
+export async function createProduct(prisma, fastify, data, files, user) {
   return prisma.$transaction(async (tx) => {
     const product = await tx.product.create({
       data: {
@@ -16,6 +16,7 @@ export async function createProduct(prisma, fastify, data, files) {
         isActive: data.isActive === "true" || data.isActive === true,
         category: { connect: { id: data.categoryId } },
         subCategory: { connect: { id: data.subCategoryId } },
+        author: { connect: { id: user.id } }
       }
     });
 
@@ -47,7 +48,8 @@ export async function getProduct(prisma, id) {
     where: { id },
     include: {
       images: true,
-      subCategory: true
+      subCategory: true,
+      author: { select: { id: true, name: true, email: true } }
     }
   });
 }
@@ -61,7 +63,8 @@ export async function getProducts(prisma) {
     include: {
       images: true,
       category: true,
-      subCategory: true
+      subCategory: true,
+      author: { select: { id: true, name: true, email: true } }
     }
   });
 }
@@ -76,7 +79,7 @@ export async function updateProduct(prisma, fastify, productId, data, files) {
     // 1. Vérifier que le produit existe
     const existing = await tx.product.findUnique({
       where: { id: productId },
-      include: { images: true }
+      include: { images: true, author: { select: { id: true, name: true, email: true } } }
     });
 
     if (!existing) {

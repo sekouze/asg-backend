@@ -6,7 +6,7 @@ import {
 } from "../services/credit.service.js";
 
 export async function createCreditController(req, reply) {
-  const credit = await createCredit(req.server.prisma, req.body);
+  const credit = await createCredit(req.server.prisma, req.body,req.user);
   reply.code(201).send(credit);
 }
 

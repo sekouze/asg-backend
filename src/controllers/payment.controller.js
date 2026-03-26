@@ -5,7 +5,7 @@ import {
 } from "../services/payment.service.js";
 
 export async function createPaymentController(req, reply) {
-  const payment = await createPayment(req.server.prisma, req.body);
+  const payment = await createPayment(req.server.prisma, req.body,req.user);
   reply.code(201).send(payment);
 }
 

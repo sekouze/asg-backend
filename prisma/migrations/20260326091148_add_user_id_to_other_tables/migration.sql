@@ -1,0 +1,29 @@
+-- AlterTable
+ALTER TABLE `Client` ADD COLUMN `userId` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `Credit` ADD COLUMN `userId` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `Order` ADD COLUMN `userId` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `Payment` ADD COLUMN `userId` VARCHAR(191) NULL;
+
+-- AlterTable
+ALTER TABLE `Product` ADD COLUMN `userId` VARCHAR(191) NULL;
+
+-- AddForeignKey
+ALTER TABLE `Client` ADD CONSTRAINT `Client_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `Product` ADD CONSTRAINT `Product_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `Order` ADD CONSTRAINT `Order_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `Payment` ADD CONSTRAINT `Payment_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `Credit` ADD CONSTRAINT `Credit_userId_fkey` FOREIGN KEY (`userId`) REFERENCES `User`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
