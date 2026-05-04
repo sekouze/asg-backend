@@ -1,6 +1,19 @@
 // services/payment.service.js
 
-import { notifyPaymentReceived } from "../utils/email.notification.js";
+import { notifyOrderCreated, notifyPaymentReceived } from "../utils/email.notification.js";
+import { smsOrderCreated } from "../utils/sms.notification.js";
+
+
+
+// ─── Helper : vérifier expiration ───────────────────────────────────────────
+
+function checkExpired(codePromo) {
+  if (new Date(codePromo.expiresAt) < new Date()) {
+    const error = new Error("This promo code has expired");
+    error.statusCode = 400;
+    throw error;
+  }
+}
 
 // Helper : calcule le total déjà payé sur une commande
 function getTotalPaid(payments) {
@@ -106,6 +119,8 @@ export async function createPayment(prisma, data,user) {
 
     notifyPaymentReceived(payment,payment.order);
 
+   
+
     return {
       ...payment,
       balance: {
@@ -167,8 +182,8 @@ export async function getPayment(prisma, paymentId) {
             include: { product: { include: { images: true } } }
           }
         },
-        author:{ select: { id: true, name: true, email: true } }
-      }
+      },
+      author:{ select: { id: true, name: true, email: true } }
     }
   });
 
@@ -262,6 +277,7 @@ async function getDjomyToken() {
 
   if (!response.ok) {
     const error = new Error("Failed to authenticate with Djomy");
+    console.error("Djomy auth error:", await response.text());
     error.statusCode = 502;
     throw error;
   }
@@ -281,7 +297,7 @@ async function getDjomyToken() {
 
 // ─── Générer le lien de paiement Djomy ──────────────────────────────────────
 
-export async function generatePaymentLink(prisma, orderId) {
+export async function generatePaymentLink(prisma, orderId,promoCode=null) {
 
   // console.log(orderId)
   // 1. Récupérer la commande avec le client
@@ -318,7 +334,7 @@ export async function generatePaymentLink(prisma, orderId) {
 
   // 2. Calculer le montant restant à payer
   const alreadyPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
-  const remaining   = parseFloat((order.total - alreadyPaid).toFixed(2));
+  let remaining   = parseFloat((order.total - alreadyPaid).toFixed(2));
 
   if (remaining <= 0) {
     const error = new Error("No remaining balance for this order");
@@ -345,7 +361,31 @@ export async function generatePaymentLink(prisma, orderId) {
     }
   });
 
-  // 6. Générer le lien de paiement
+  // 6. Appliquer le code promo si fourni
+  if(promoCode){
+    const promo = await prisma.codePromo.findFirst({
+      where: { code: promoCode }
+    });
+
+
+    
+    if (promo) {
+      checkExpired(promo);
+      // Appliquer la réduction
+      const discount = (promo.discount / 100) * remaining;
+      remaining -= discount;
+      
+      // console.log('promo trouvé:', discount);
+      await prisma.payment.update({
+        where: { id: payment.id },
+        data: { amount: remaining }
+      });
+    }
+
+  }
+
+
+  // 7. Générer le lien de paiement
   const response = await fetch(`${process.env.DJOMY_API_URL}/v1/links`, {
     method: "POST",
     headers: {
@@ -425,31 +465,48 @@ export async function handleDjomyCallback(prisma, body) {
 
 
 
-  if(status=="SUCCESS")
-    await prisma.payment.update({
-    where: {
-      id:merchantPaymentReference
-    },
-    data: {
-      status: "SUCCESS",
-      reference:paymentLinkReference,
-      method:paymentMethod,
-      txnId:transactionId
-    }
-  });
-  else
-    await prisma.payment.update({
-    where: {
-      id:merchantPaymentReference
-    },
-    data: {
-      status: "FAILED",
-      reference:paymentLinkReference,
-      method:paymentMethod,
-      txnId:transactionId
-    }
-  });
+  if(status=="SUCCESS"){
+     const payment = await prisma.payment.update({
+      where: {
+        id:merchantPaymentReference
+      },
+      data: {
+        status: "SUCCESS",
+        reference:paymentLinkReference,
+        method:paymentMethod,
+        txnId:transactionId
+      }
+    });
 
+
+    
+
+    // modifier le statut de la commande associée à PAID
+    const updatedOrder = await prisma.order.update({
+      where: { id: payment.orderId },
+      data: { status: "PAID" },
+      include: {
+        client:   true,
+      }
+    });
+
+    await notifyOrderCreated(updatedOrder);
+    await smsOrderCreated(updatedOrder);
+
+  }
+  else if(status!="PENDING") {
+    await prisma.payment.update({
+    where: {
+        id:merchantPaymentReference
+      },
+      data: {
+        status: "FAILED",
+        reference:paymentLinkReference,
+        method:paymentMethod,
+        txnId:transactionId
+      }
+    });
+  }
  console.log('2-ici')
   return {
     status,

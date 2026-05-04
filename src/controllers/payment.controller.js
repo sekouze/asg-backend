@@ -28,7 +28,8 @@ export async function deletePaymentController(req, reply) {
 export async function getPaymentLinkController(req, reply) {
   const result = await generatePaymentLink(
     req.server.prisma,
-    req.body.orderId
+    req.body.orderId,
+    req.body.promoCode
   );
   reply.send(result);
 }

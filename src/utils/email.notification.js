@@ -100,6 +100,8 @@ function orderItemsTable(items = []) {
 export async function notifyOrderCreated(order) {
   const itemsTable = orderItemsTable(order.items ?? []);
 
+  // console.log('client email:', order.client?.email);
+
   // Email client
   if (order.client?.email) {
     await sendMail({

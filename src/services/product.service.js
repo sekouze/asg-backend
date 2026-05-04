@@ -20,13 +20,19 @@ export async function createProduct(prisma, fastify, data, files, user) {
       }
     });
 
-    for (const file of files) { // ✅ 'files' pas 'filesArray'
+    for (const file of files) {
+      const isVideo = file.mimetype.startsWith('video/');
+
       const result = await new Promise((resolve, reject) => {
         const stream = fastify.cloudinary.uploader.upload_stream(
-          { folder: "ecommerce/products" },
-          (err, result) => err ? reject(err) : resolve(result)
+          {
+            folder: "ecommerce/products",
+            resource_type: isVideo ? "video" : "image", // ✅ IMPORTANT
+          },
+          (err, result) => (err ? reject(err) : resolve(result))
         );
-        stream.end(file.buffer); // ✅ buffer déjà extrait
+
+        stream.end(file.buffer);
       });
 
       await tx.productImage.create({
@@ -39,7 +45,11 @@ export async function createProduct(prisma, fastify, data, files, user) {
     }
 
     return product;
-  });
+  },
+  {
+    timeout: 10000 // 10 secondes pour chaque upload
+  }
+);
 }
 
 

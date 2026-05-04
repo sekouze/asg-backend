@@ -1,22 +1,39 @@
-FROM node:20
+# ---- Stage 1: Build ----
+FROM node:20-alpine AS builder
 
-# Définir le répertoire de travail
 WORKDIR /app
 
-# Copier uniquement les fichiers nécessaires pour l'installation des dépendances
 COPY package*.json ./
+RUN npm ci
 
-# Installer les dépendances sans utiliser le cache
-RUN npm install
-
-# Copier le reste du code de l'application
 COPY . .
 
-# Générer le client Prisma
 RUN npx prisma generate
 
-# Exposer le port utilisé par l'application (ajuste si nécessaire)
-EXPOSE 5000
+# ---- Stage 2: Runtime ----
+FROM node:20-alpine
 
-# Définir la commande de lancement de l'application
-CMD ["node", "./src/server.js"]
+WORKDIR /app
+
+# Créer un user non-root nommé kedi
+RUN addgroup -S kedi && adduser -S kedi -G kedi
+
+# Copier les fichiers depuis le builder
+COPY --from=builder /app /app
+
+# Supprimer les dépendances dev
+RUN npm prune --omit=dev
+
+# Donner les permissions au user kedi
+RUN chown -R kedi:kedi /app
+
+# Installer nano pour l'édition de fichiers dans le conteneur
+RUN apk add --no-cache nano
+
+# Utiliser le user kedi
+USER kedi
+
+ENV NODE_ENV=production
+
+
+CMD ["node", "src/server.js"]

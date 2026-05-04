@@ -29,6 +29,7 @@ model User {
   clients     Client[]
   credits     Credit[]
   codePromos   CodePromo[]
+  banners     Banner[]
 }
 
 enum Role {
@@ -118,6 +119,19 @@ model ProductImage {
   createdAt DateTime @default(now())
 }
 
+
+model Banner {
+  id        String    @id @default(uuid())
+  title       String
+  description String?
+  isActive    Boolean  @default(true)
+  publicId      String
+  imageUrl   String
+  btnLink       String?
+  createdAt DateTime @default(now())
+  userId     String?
+  author     User? @relation(fields: [userId], references: [id])
+}
 
 model CodePromo {
   id        String    @id @default(uuid())

@@ -17,6 +17,7 @@ import creditRoutes from './routes/credit.js'
 import paymentRoutes from './routes/payment.js'
 import userRoutes from './routes/user.js'
 import codePromoRoutes from './routes/codePromo.js'
+import bannerRoutes from './routes/banner.js'
 
 
 
@@ -58,7 +59,7 @@ export default async function buildApp() {
   app.register(multipart, {
   limits: {
     fileSize: 500 * 1024 * 1024,
-    files: 5
+    files: 10
   }
 });
   app.register(cloudinaryPlugin);
@@ -77,6 +78,7 @@ export default async function buildApp() {
   app.register(paymentRoutes, { prefix: `${prefix}/payments` })
   app.register(userRoutes, { prefix: `${prefix}/users` })
   app.register(codePromoRoutes, { prefix: `${prefix}/code-promos` })
+  app.register(bannerRoutes, { prefix: `${prefix}/banners` })
 
 
 

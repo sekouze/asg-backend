@@ -3,8 +3,12 @@
 import { notifyOrderCancelled, notifyOrderCreated, notifyOrderStatusChanged} from '../utils/email.notification.js'
 import {smsOrderCancelled,smsOrderCreated,smsOrderStatusChanged} from '../utils/sms.notification.js'
 
-export async function createOrder(prisma, data,user) {
-  return prisma.$transaction(async (tx) => {
+
+
+
+export async function createOrder(prisma, data, user) {
+
+  const order = await prisma.$transaction(async (tx) => {
 
     // 1. Vérifier que le client existe
     const client = await tx.client.findUnique({
@@ -16,11 +20,9 @@ export async function createOrder(prisma, data,user) {
       throw error;
     }
 
-    // 2. Vérifier les produits et le stock
-    const items = data.items; // [{ productId, quantity }]
-
+    const items      = data.items;
     const productIds = items.map(i => i.productId);
-    const products = await tx.product.findMany({
+    const products   = await tx.product.findMany({
       where: { id: { in: productIds }, isActive: true }
     });
 
@@ -30,7 +32,6 @@ export async function createOrder(prisma, data,user) {
       throw error;
     }
 
-    // 3. Vérifier le stock de chaque produit
     for (const item of items) {
       const product = products.find(p => p.id === item.productId);
       if (product.stock < parseInt(item.quantity)) {
@@ -40,35 +41,33 @@ export async function createOrder(prisma, data,user) {
       }
     }
 
-    // 4. Calculer le total (prix selon type de client)
     let total = 0;
     for (const item of items) {
-      const product = products.find(p => p.id === item.productId);
+      const product   = products.find(p => p.id === item.productId);
       const unitPrice = client.type === "COMPANY" && product.companyPrice
         ? product.companyPrice
         : product.price;
       total += unitPrice * parseInt(item.quantity);
     }
 
-    // 5. Créer la commande
     const order = await tx.order.create({
       data: {
         clientId: data.clientId,
         total,
         isCredit: data.isCredit === "true" || data.isCredit === true,
-        status: data.status,
+        status:   "PENDING",
         items: {
           create: items.map(item => {
-            const product = products.find(p => p.id === item.productId);
+            const product   = products.find(p => p.id === item.productId);
             const unitPrice = client.type === "COMPANY" && product.companyPrice
               ? product.companyPrice
               : product.price;
             return {
               productId: item.productId,
-              quantity: parseInt(item.quantity),
-              price: unitPrice,
-              color: item.color || null,
-              size: item.size || null
+              quantity:  parseInt(item.quantity),
+              price:     unitPrice,
+              color:     item.color || null,
+              size:      item.size  || null
             };
           })
         },
@@ -76,31 +75,36 @@ export async function createOrder(prisma, data,user) {
       },
       include: {
         client: true,
-        items: {
-          include: { product: true }
-        }
+        items: { include: { product: true } }
       }
     });
 
-    // 6. Décrémenter le stock de chaque produit
-    for (const item of items) {
-      await tx.product.update({
-        where: { id: item.productId },
-        data: {
-          stock: {
-            decrement: parseInt(item.quantity)
-          }
-        }
-      });
-    }
-
-    notifyOrderCreated(order);
-    smsOrderCreated(order);
+    // ✅ Optimisation : un seul updateMany par produit au lieu d'une boucle
+    await Promise.all(
+      items.map(item =>
+        tx.product.update({
+          where: { id: item.productId },
+          data:  { stock: { decrement: parseInt(item.quantity) } }
+        })
+      )
+    );
 
     return order;
-  });
-}
 
+  }, {
+    timeout: 15000, // ✅ 15 secondes au lieu de 5 par défaut
+    maxWait: 5000   // ✅ attente max avant d'obtenir la transaction
+  });
+
+  
+
+  if(user.role === "ADMIN" || user.role === "STAFF"){
+    await notifyOrderCreated(order);
+    await smsOrderCreated(order);
+  }
+
+  return order;
+}
 
 export async function getOrders(prisma, filters = {}) {
   const where = {};
@@ -346,6 +350,9 @@ export async function cancelOrder(prisma, orderId) {
         items: { include: { product: true } }
       }
     });
+  }, {
+    timeout: 15000, // ✅ 15 secondes au lieu de 5 par défaut
+    maxWait: 5000   // ✅ attente max avant d'obtenir la transaction
   });
 }
 

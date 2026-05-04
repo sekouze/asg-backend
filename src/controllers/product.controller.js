@@ -10,10 +10,13 @@ export async function createProductController(req, reply) {
     if (part.type === 'file') {
       const buffer = await part.toBuffer();
       filesArray.push({ buffer, filename: part.filename, mimetype: part.mimetype });
+
     } else {
       data[part.fieldname] = part.value;
     }
   }
+
+  console.log(filesArray.map(f => f.mimetype));
 
   const product = await createProduct(req.server.prisma, req.server, data, filesArray,req.user);
   reply.code(201).send(product);

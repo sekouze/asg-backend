@@ -23,7 +23,7 @@ async function sendSms(to, message) {
       const err = await response.text();
       console.error(`[SMS ERROR] to: ${recipients} | ${err}`);
     }
-
+    console.log(`[SMS SENT] to: ${recipients} | message: "${message}"`);
   } catch (err) {
     // Ne jamais bloquer le flux principal
     console.error(`[SMS ERROR] ${err.message}`);

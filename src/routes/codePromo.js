@@ -13,5 +13,5 @@ export default async function (fastify) {
   fastify.get("/:id",        { preHandler: [fastify.authenticate] },                               getCodePromoController);
   fastify.put("/:id",        { preHandler: [fastify.authenticate, authorize("ADMIN")] }, updateCodePromoController);
   fastify.delete("/:id",     { preHandler: [fastify.authenticate, authorize("ADMIN")] }, deleteCodePromoController);
-  fastify.post("/validate",  { preHandler: [fastify.authenticate] },                               validateCodePromoController);
+  fastify.post("/validate",  { preHandler: [fastify.authenticate] },validateCodePromoController);
 }
